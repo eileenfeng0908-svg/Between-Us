@@ -109,11 +109,19 @@ let currentConversation = { to: '', userName: '', language: '', voiceRef: '' };
 
 // ---- Username --------------------------------------------------------
 
+const exhibition = new URLSearchParams(location.search).get('exhibition') === '1';
+let visitorName = '';
+
 function getUserName() {
+  if (exhibition) return visitorName;
   return sessionStorage.getItem(USER_KEY) || '';
 }
 
 function setUserName(name) {
+  if (exhibition) {
+    visitorName = name.trim();
+    return;
+  }
   sessionStorage.setItem(USER_KEY, name.trim());
 }
 
@@ -129,15 +137,30 @@ function showSection(name, scrollBehavior = 'auto') {
 // ---- Init ------------------------------------------------------------
 
 async function init() {
+  currentReading = createReadingController(
+    currentReadControls,
+    () => currentReplyText,
+  );
+  if (exhibition) {
+    archiveToggle.closest('nav').remove();
+    sections.auth.remove();
+    sections.archive.remove();
+    sections.correspondence.remove();
+    guestSavePrompt.remove();
+    writeAnotherBtn.textContent = 'Finish & Exit';
+    for (const field of document.querySelectorAll('input, textarea')) {
+      field.autocomplete = 'off';
+    }
+    window.addEventListener('pagehide', resetToFreshDesk);
+    resetToFreshDesk();
+    return;
+  }
+
   try {
     localStorage.removeItem('letterback_v2');
     localStorage.removeItem('letterback_username');
   } catch {}
 
-  currentReading = createReadingController(
-    currentReadControls,
-    () => currentReplyText,
-  );
   replyLanguage.value = localStorage.getItem(LANGUAGE_KEY) || 'auto';
 
   await restoreSession();
@@ -170,7 +193,7 @@ homeBtn.addEventListener('click', () => {
   resetToFreshDesk();
 });
 replyLanguage.addEventListener('change', () => {
-  localStorage.setItem(LANGUAGE_KEY, replyLanguage.value);
+  if (!exhibition) localStorage.setItem(LANGUAGE_KEY, replyLanguage.value);
 });
 skipTypingBtn.addEventListener('click', skipReplyTyping);
 document.addEventListener('keydown', handleTypingShortcut);
@@ -179,98 +202,102 @@ writeAnotherBtn.addEventListener('click', resetToFreshDesk);
 writeBackBtn.addEventListener('click', handleWriteBack);
 writeBackSendBtn.addEventListener('click', handleWriteBackSend);
 
-archiveToggle.addEventListener('click', () => {
-  cancelCorrespondenceOpening();
-  renderArchive();
-  showSection('archive');
-});
+if (!exhibition) bindPersonalControls();
 
-// ---- Auth event listeners --------------------------------------------
+function bindPersonalControls() {
+  archiveToggle.addEventListener('click', () => {
+    cancelCorrespondenceOpening();
+    renderArchive();
+    showSection('archive');
+  });
 
-signInNavBtn.addEventListener('click', () => {
-  authIntent = null;
-  signUpView.classList.add('hidden');
-  signInView.classList.remove('hidden');
-  signInError.classList.add('hidden');
-  showSection('auth');
-  setTimeout(() => signInEmail.focus(), 50);
-});
+  // ---- Auth event listeners --------------------------------------------
 
-signOutBtn.addEventListener('click', handleSignOut);
+  signInNavBtn.addEventListener('click', () => {
+    authIntent = null;
+    signUpView.classList.add('hidden');
+    signInView.classList.remove('hidden');
+    signInError.classList.add('hidden');
+    showSection('auth');
+    setTimeout(() => signInEmail.focus(), 50);
+  });
 
-goToSignUp.addEventListener('click', () => {
-  signInView.classList.add('hidden');
-  signUpView.classList.remove('hidden');
-  signUpError.classList.add('hidden');
-  setTimeout(() => signUpEmail.focus(), 50);
-});
+  signOutBtn.addEventListener('click', handleSignOut);
 
-goToSignIn.addEventListener('click', () => {
-  signUpView.classList.add('hidden');
-  signInView.classList.remove('hidden');
-  signInError.classList.add('hidden');
-  setTimeout(() => signInEmail.focus(), 50);
-});
+  goToSignUp.addEventListener('click', () => {
+    signInView.classList.add('hidden');
+    signUpView.classList.remove('hidden');
+    signUpError.classList.add('hidden');
+    setTimeout(() => signUpEmail.focus(), 50);
+  });
 
-authBackBtn.addEventListener('click', () => {
-  authIntent = null;
-  pendingSaveEntry = null;
-  if (!getUserName()) {
-    showSection('name');
-    setTimeout(() => nameInput.focus(), 50);
-  } else {
+  goToSignIn.addEventListener('click', () => {
+    signUpView.classList.add('hidden');
+    signInView.classList.remove('hidden');
+    signInError.classList.add('hidden');
+    setTimeout(() => signInEmail.focus(), 50);
+  });
+
+  authBackBtn.addEventListener('click', () => {
+    authIntent = null;
+    pendingSaveEntry = null;
+    if (!getUserName()) {
+      showSection('name');
+      setTimeout(() => nameInput.focus(), 50);
+    } else {
+      showSection('compose');
+    }
+  });
+
+  archiveSignInBtn.addEventListener('click', () => {
+    authIntent = 'archive';
+    signUpView.classList.add('hidden');
+    signInView.classList.remove('hidden');
+    signInError.classList.add('hidden');
+    showSection('auth');
+    setTimeout(() => signInEmail.focus(), 50);
+  });
+
+  archiveSignUpBtn.addEventListener('click', () => {
+    authIntent = 'archive';
+    signInView.classList.add('hidden');
+    signUpView.classList.remove('hidden');
+    signUpError.classList.add('hidden');
+    signUpError.classList.remove('is-notice');
+    showSection('auth');
+    setTimeout(() => signUpEmail.focus(), 50);
+  });
+
+  guestSaveSignInBtn.addEventListener('click', () => {
+    pendingSaveEntry = lastReceivedEntry;
+    authIntent = 'save';
+    signUpView.classList.add('hidden');
+    signInView.classList.remove('hidden');
+    signInError.classList.add('hidden');
+    showSection('auth');
+    setTimeout(() => signInEmail.focus(), 50);
+  });
+
+  signInBtn.addEventListener('click', handleSignIn);
+  signInEmail.addEventListener('keydown',    e => { if (e.key === 'Enter') signInPassword.focus(); });
+  signInPassword.addEventListener('keydown', e => { if (e.key === 'Enter') handleSignIn(); });
+
+  signUpBtn.addEventListener('click', handleSignUp);
+  signUpEmail.addEventListener('keydown',    e => { if (e.key === 'Enter') signUpPassword.focus(); });
+  signUpPassword.addEventListener('keydown', e => { if (e.key === 'Enter') handleSignUp(); });
+
+  archiveClose.addEventListener('click', () => {
+    cancelCorrespondenceOpening();
     showSection('compose');
-  }
-});
+  });
 
-archiveSignInBtn.addEventListener('click', () => {
-  authIntent = 'archive';
-  signUpView.classList.add('hidden');
-  signInView.classList.remove('hidden');
-  signInError.classList.add('hidden');
-  showSection('auth');
-  setTimeout(() => signInEmail.focus(), 50);
-});
-
-archiveSignUpBtn.addEventListener('click', () => {
-  authIntent = 'archive';
-  signInView.classList.add('hidden');
-  signUpView.classList.remove('hidden');
-  signUpError.classList.add('hidden');
-  signUpError.classList.remove('is-notice');
-  showSection('auth');
-  setTimeout(() => signUpEmail.focus(), 50);
-});
-
-guestSaveSignInBtn.addEventListener('click', () => {
-  pendingSaveEntry = lastReceivedEntry;
-  authIntent = 'save';
-  signUpView.classList.add('hidden');
-  signInView.classList.remove('hidden');
-  signInError.classList.add('hidden');
-  showSection('auth');
-  setTimeout(() => signInEmail.focus(), 50);
-});
-
-signInBtn.addEventListener('click', handleSignIn);
-signInEmail.addEventListener('keydown',    e => { if (e.key === 'Enter') signInPassword.focus(); });
-signInPassword.addEventListener('keydown', e => { if (e.key === 'Enter') handleSignIn(); });
-
-signUpBtn.addEventListener('click', handleSignUp);
-signUpEmail.addEventListener('keydown',    e => { if (e.key === 'Enter') signUpPassword.focus(); });
-signUpPassword.addEventListener('keydown', e => { if (e.key === 'Enter') handleSignUp(); });
-
-archiveClose.addEventListener('click', () => {
-  cancelCorrespondenceOpening();
-  showSection('compose');
-});
-
-corrBack.addEventListener('click', () => {
-  if (activeReading) stopReading(activeReading, true);
-  cancelCorrespondenceOpening();
-  renderArchive();
-  showSection('archive');
-});
+  corrBack.addEventListener('click', () => {
+    if (activeReading) stopReading(activeReading, true);
+    cancelCorrespondenceOpening();
+    renderArchive();
+    showSection('archive');
+  });
+}
 
 // ---- Auth functions --------------------------------------------------
 
@@ -512,6 +539,19 @@ function resetToFreshDesk() {
 
   typingSkip.classList.add('hidden');
   corrExchange.innerHTML = '';
+
+  if (exhibition) {
+    visitorName = '';
+    nameInput.value = '';
+    activeReplyBody = '';
+    sendingEnvelopeFrom.textContent = '';
+    sendingEnvelopeTo.textContent = '';
+    writeBackTo.textContent = '';
+    replyLanguage.value = 'auto';
+    showSection('name');
+    nameInput.focus({ preventScroll: true });
+    return;
+  }
 
   showSection('compose', 'smooth');
   setTimeout(() => recipientInput.focus({ preventScroll: true }), 320);
@@ -838,7 +878,7 @@ function finishReplyTyping(text) {
     }, 500);
   }
 
-  if (!currentUser && lastReceivedEntry) {
+  if (!exhibition && !currentUser && lastReceivedEntry) {
     guestSavePrompt.classList.remove('hidden');
   }
 }
@@ -1240,6 +1280,7 @@ function extractPreview(body) {
 // or missing credentials so the archive never goes blank mid-session.
 
 async function saveToArchive(entry) {
+  if (exhibition) return;
   await BetweenUsDB.saveLetter(entry);
 
   if (!currentAccessToken) return;
@@ -1268,6 +1309,7 @@ async function saveToArchive(entry) {
 }
 
 async function loadArchive() {
+  if (exhibition) return { letters: [], storageError: null };
   if (!currentAccessToken) {
     return { letters: await BetweenUsDB.loadLetters(), storageError: null };
   }
@@ -1531,5 +1573,5 @@ function esc(str) {
 
 init().catch(err => {
   console.error('Startup error:', err);
-  showSection('compose');
+  showSection(exhibition ? 'name' : 'compose');
 });
